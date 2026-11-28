@@ -1,5 +1,6 @@
 package com.guestexperience.host.ui
 
+import androidx.compose.material3.Surface
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -61,6 +62,9 @@ fun HostTheme(content: @Composable () -> Unit) {
             labelLarge = TextStyle(fontFamily = Ui, fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
             labelMedium = TextStyle(fontFamily = Ui, fontWeight = FontWeight.Medium, fontSize = 12.sp),
         ),
-        content = content,
-    )
+    ) {
+        // Every screen gets light text on the dark background by default. Without this, screens
+        // that aren't inside a Scaffold fall back to black text.
+        Surface(color = HostColors.Ink, contentColor = HostColors.Paper, content = content)
+    }
 }
