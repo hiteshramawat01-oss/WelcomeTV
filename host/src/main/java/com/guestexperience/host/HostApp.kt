@@ -7,6 +7,7 @@ import android.provider.Settings
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStore
+import com.guestexperience.host.data.CloudPrefs
 import com.guestexperience.host.data.HostStore
 import com.guestexperience.host.data.KeystoreCipher
 import com.guestexperience.host.data.TvDiscovery
@@ -17,6 +18,9 @@ import com.guestexperience.shared.sync.SyncDialer
 import com.guestexperience.shared.sync.TcpDialer
 import com.guestexperience.shared.sync.TvKind
 import com.guestexperience.shared.update.AppUpdates
+import com.guestexperience.shared.cloud.CloudConfig
+import com.guestexperience.shared.cloud.HostCloudClient
+import com.guestexperience.shared.cloud.SupabaseApi
 import java.io.File
 import java.util.UUID
 
@@ -37,6 +41,13 @@ class HostContainer(context: Context) {
     val store = HostStore(app.dataStore, KeystoreCipher())
     val discovery = TvDiscovery(app)
     val client = HostSyncClient(phoneId, phoneName)
+
+    /** Cloud mode: sign in with an email code and manage TVs from anywhere (Supabase). */
+    val cloudPrefs = CloudPrefs(app.dataStore, KeystoreCipher())
+    val cloud = HostCloudClient(
+        SupabaseApi(CloudConfig.of(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY)),
+        cloudPrefs,
+    )
 
     /** In-app updates from GitHub Releases; null in Google Play builds. */
     val updates: AppUpdates? = createAppUpdates(app)

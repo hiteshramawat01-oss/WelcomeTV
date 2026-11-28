@@ -15,6 +15,15 @@ val uploadStoreFile = signing("storeFile", "GE_UPLOAD_STORE_FILE")
 // Sideload (GitHub Releases) builds: signed with the same key as the APKs already installed by hand.
 val sideloadStoreFile: String? = System.getenv("GE_SIDELOAD_STORE_FILE")
 
+// Supabase cloud sync: from local.properties (git-ignored) or CI environment variables.
+// Only the project URL and the *publishable* key belong here — never the secret/service_role key.
+val localProps = Properties().apply {
+    val f = rootProject.file("local.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+fun cloudSetting(key: String, env: String): String =
+    (localProps.getProperty(key) ?: System.getenv(env) ?: "").trim().replace("\"", "")
+
 android {
     namespace = "com.guestexperience.host"
     compileSdk = 37
@@ -28,6 +37,8 @@ android {
         // CI sets these for sideload builds (-Pge.versionCode=… -Pge.versionName=…).
         versionCode = (findProperty("ge.versionCode") as String?)?.toInt() ?: 2
         versionName = (findProperty("ge.versionName") as String?) ?: "1.1.0"
+        buildConfigField("String", "SUPABASE_URL", "\"${cloudSetting("supabase.url", "GE_SUPABASE_URL")}\"")
+        buildConfigField("String", "SUPABASE_KEY", "\"${cloudSetting("supabase.publishableKey", "GE_SUPABASE_PUBLISHABLE_KEY")}\"")
     }
 
     signingConfigs {

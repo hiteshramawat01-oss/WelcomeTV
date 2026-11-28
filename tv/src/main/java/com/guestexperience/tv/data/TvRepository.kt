@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.guestexperience.shared.model.ContentJson
 import com.guestexperience.shared.model.PropertyContent
@@ -18,6 +19,9 @@ import com.guestexperience.shared.validation.ContentProblem
 import com.guestexperience.shared.validation.ContentValidator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -31,6 +35,9 @@ sealed interface PinCheck {
     data class Locked(val remainingMs: Long) : PinCheck
     data object NoPinSet : PinCheck
 }
+
+/** This TV's cloud record: its id, the secret that proves it, and the last cloud version it has. */
+data class CloudIdentity(val tvId: String, val secret: String, val version: Long, val pendingPush: Boolean)
 
 /**
  * Everything the TV keeps on disk, in one Preferences DataStore:
@@ -55,6 +62,11 @@ class TvRepository(
         val PIN = stringPreferencesKey("pin_hash")
         val LOCKOUT = stringPreferencesKey("pin_lockout")
         val PHONES = stringPreferencesKey("paired_phones")
+        val CLOUD_ENABLED = booleanPreferencesKey("cloud_enabled")
+        val CLOUD_TV_ID = stringPreferencesKey("cloud_tv_id")
+        val CLOUD_SECRET = stringPreferencesKey("cloud_secret_enc")
+        val CLOUD_VERSION = longPreferencesKey("cloud_version")
+        val CLOUD_PENDING_PUSH = booleanPreferencesKey("cloud_pending_push")
     }
 
     private val json = Json(from = ContentJson.json) {}
@@ -66,6 +78,16 @@ class TvRepository(
     val onboarded: Flow<Boolean> = store.data.map { it[Keys.ONBOARDED] == true }.distinctUntilChanged()
     val pairedPhones: Flow<List<PairedPhone>> = store.data.map(::readPhones).distinctUntilChanged()
     val lockout: Flow<LockoutState> = store.data.map(::readLockout).distinctUntilChanged()
+    val cloudEnabled: Flow<Boolean> = store.data.map { it[Keys.CLOUD_ENABLED] == true }.distinctUntilChanged()
+
+    private val _localChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    /** Fires when content changes on this TV (remote control or a phone on the same Wi-Fi), not from the cloud. */
+    val localChanges: SharedFlow<Unit> = _localChanges.asSharedFlow()
+
+    private fun markLocalChange(prefs: MutablePreferences) {
+        if (prefs[Keys.CLOUD_TV_ID] != null) prefs[Keys.CLOUD_PENDING_PUSH] = true
+    }
 
     private fun readContent(p: Preferences): PropertyContent {
         val base = p[Keys.CONTENT]?.let { runCatching { ContentJson.decode(it) }.getOrNull() } ?: PropertyContent()
@@ -89,7 +111,11 @@ class TvRepository(
 
     suspend fun saveContent(c: PropertyContent) {
         val stamped = c.copy(updatedAt = clock())
-        store.edit { writeContent(it, stamped) }
+        store.edit {
+            writeContent(it, stamped)
+            markLocalChange(it)
+        }
+        _localChanges.tryEmit(Unit)
     }
 
     /** Finishes first-run setup in one write, so a half-finished setup is never treated as done. */
@@ -154,7 +180,68 @@ class TvRepository(
             background = content.background.copy(useCustomPhoto = current.background.useCustomPhoto && content.background.useCustomPhoto),
             updatedAt = content.updatedAt,
         )
-        store.edit { writeContent(it, merged) }
+        store.edit {
+            writeContent(it, merged)
+            markLocalChange(it)
+        }
+        _localChanges.tryEmit(Unit)
         return null
+    }
+
+    // --- Cloud sync ---
+
+    suspend fun setCloudEnabled(enabled: Boolean) = store.edit { it[Keys.CLOUD_ENABLED] = enabled }
+
+    suspend fun cloudIdentity(): CloudIdentity? {
+        val p = store.data.first()
+        val id = p[Keys.CLOUD_TV_ID] ?: return null
+        val secret = p[Keys.CLOUD_SECRET]?.let(cipher::decrypt) ?: return null
+        return CloudIdentity(id, secret, p[Keys.CLOUD_VERSION] ?: 0L, p[Keys.CLOUD_PENDING_PUSH] == true)
+    }
+
+    suspend fun saveCloudIdentity(tvId: String, secret: String) = store.edit {
+        it[Keys.CLOUD_TV_ID] = tvId
+        it[Keys.CLOUD_SECRET] = cipher.encrypt(secret)
+        it[Keys.CLOUD_VERSION] = 0L
+        it[Keys.CLOUD_PENDING_PUSH] = false
+    }
+
+    /** Forgets the cloud record (the TV registers again with a new code if cloud stays enabled). */
+    suspend fun clearCloudIdentity() = store.edit {
+        it.remove(Keys.CLOUD_TV_ID)
+        it.remove(Keys.CLOUD_SECRET)
+        it.remove(Keys.CLOUD_VERSION)
+        it.remove(Keys.CLOUD_PENDING_PUSH)
+    }
+
+    /**
+     * Records that the cloud now has [version]. The pending flag is cleared only if the content
+     * wasn't edited again while the upload was running (same [pushedUpdatedAt]).
+     */
+    suspend fun markPushed(version: Long, pushedUpdatedAt: Long) = store.edit {
+        it[Keys.CLOUD_VERSION] = version
+        if (readContent(it).updatedAt == pushedUpdatedAt) it[Keys.CLOUD_PENDING_PUSH] = false
+    }
+
+    suspend fun dropPendingPush() = store.edit { it[Keys.CLOUD_PENDING_PUSH] = false }
+
+    /** Applies content that came from the cloud, together with its version, in one write. */
+    suspend fun applyCloudContent(content: PropertyContent, version: Long): ContentProblem? {
+        val problem = ContentValidator.validate(content)
+        store.edit { prefs ->
+            if (problem == null) {
+                val current = readContent(prefs)
+                val merged = content.copy(
+                    background = content.background.copy(
+                        useCustomPhoto = current.background.useCustomPhoto && content.background.useCustomPhoto,
+                    ),
+                )
+                writeContent(prefs, merged)
+            }
+            // Record the version even when rejected, so the TV doesn't download it again every minute.
+            prefs[Keys.CLOUD_VERSION] = version
+            prefs[Keys.CLOUD_PENDING_PUSH] = false
+        }
+        return problem
     }
 }

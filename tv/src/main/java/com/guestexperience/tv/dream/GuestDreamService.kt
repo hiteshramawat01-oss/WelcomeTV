@@ -86,9 +86,12 @@ class GuestDreamService : DreamService(), LifecycleOwner, SavedStateRegistryOwne
         super.onDreamingStarted()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        // Keep the screensaver's content current too (a no-op until cloud is turned on).
+        appContainer.cloudSync.acquire()
     }
 
     override fun onDreamingStopped() {
+        appContainer.cloudSync.release()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
         super.onDreamingStopped()

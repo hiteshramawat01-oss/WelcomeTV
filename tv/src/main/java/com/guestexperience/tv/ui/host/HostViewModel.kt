@@ -10,6 +10,8 @@ import com.guestexperience.shared.sync.PairingCodeManager
 import com.guestexperience.shared.validation.ContentValidator
 import com.guestexperience.shared.validation.FieldError
 import com.guestexperience.shared.validation.Validators
+import com.guestexperience.tv.data.CloudStatus
+import com.guestexperience.tv.data.CloudSync
 import com.guestexperience.tv.data.ImageStore
 import com.guestexperience.tv.data.TvRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,6 +50,7 @@ class HostViewModel(
     private val repository: TvRepository,
     private val imageStore: ImageStore,
     private val pairingCodes: PairingCodeManager,
+    private val cloud: CloudSync,
     private val onPhotoChanged: () -> Unit,
 ) : ViewModel() {
     private val _draft = MutableStateFlow<PropertyContent?>(null)
@@ -134,12 +137,20 @@ class HostViewModel(
         return null
     }
 
+    val cloudStatus: StateFlow<CloudStatus> = cloud.status
+
+    fun connectCloud() = cloud.enable()
+    fun disconnectCloud() = cloud.disconnect()
+    fun syncCloudNow() = cloud.syncNow()
+    fun cloudPanelVisible(visible: Boolean) { cloud.fastPoll = visible }
+
     fun startPairing() = pairingCodes.start()
     fun stopPairing() = pairingCodes.stop()
     fun removePhone(id: String) = viewModelScope.launch { repository.removePhone(id) }
 
     override fun onCleared() {
         pairingCodes.stop()
+        cloud.fastPoll = false
     }
 
     private companion object {

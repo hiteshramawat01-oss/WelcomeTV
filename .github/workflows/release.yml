@@ -35,6 +35,8 @@ jobs:
 
       - name: Lint, test and build signed bundles
         env:
+          GE_SUPABASE_URL: ${{ vars.GE_SUPABASE_URL }}
+          GE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.GE_SUPABASE_PUBLISHABLE_KEY }}
           GE_UPLOAD_STORE_FILE: ${{ runner.temp }}/upload.jks
           GE_UPLOAD_STORE_PASSWORD: ${{ secrets.GE_UPLOAD_STORE_PASSWORD }}
           GE_UPLOAD_KEY_ALIAS: ${{ secrets.GE_UPLOAD_KEY_ALIAS }}

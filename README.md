@@ -12,9 +12,15 @@ for the host.
 
 **Documentation:** start at [docs/README.md](docs/README.md) (architecture, flows, screens, protocol, how to extend).
 
-Everything stays inside the property: no accounts, no analytics, no ads, no cloud. The phone and TV
-talk only over the local network, encrypted after a one-time pairing code. (Sideload builds also ask
-github.com for app updates; see *Automatic updates*.)
+Two ways to manage a TV, both with no analytics and no ads:
+
+- **Same Wi-Fi (no account):** the phone and TV talk only over the local network, encrypted after a
+  one-time pairing code. Nothing leaves the property.
+- **Cloud (optional):** the host signs in with an email code and manages TVs from anywhere through
+  their own free Supabase project. See **[SUPABASE_SETUP.md](SUPABASE_SETUP.md)**. Builds without the
+  Supabase settings simply don't offer it.
+
+(Sideload builds also ask github.com for app updates; see *Automatic updates*.)
 
 ## Requirements
 
@@ -131,8 +137,7 @@ Without a key, `bundlePlayRelease` still produces unsigned bundles (fine for che
 ## How it works
 
 - **Content** is one versioned JSON document (`PropertyContent`, `schemaVersion = 1`). Unknown fields
-  and enum values are ignored, so older apps can read newer documents. A future cloud dashboard can
-  sync the same JSON.
+  and enum values are ignored, so older apps can read newer documents. The cloud stores the same JSON.
 - **On the TV** it is stored in DataStore. The Wi-Fi password and pairing keys are encrypted with an
   AES-256-GCM key held in the Android Keystore. The Host PIN is stored only as a salted PBKDF2-SHA256 hash.
   5 wrong PINs → 30 s wait, doubling up to 15 min. Backups are disabled.
@@ -142,6 +147,10 @@ Without a key, `bundlePlayRelease` still produces unsigned bundles (fine for che
   AES-GCM encrypted with a strictly increasing counter (no replay). Limitation: someone actively
   attacking the property network during the 5-minute pairing window could in theory guess the
   code. Passive listeners learn nothing.
+- **Cloud sync** (optional, `shared/.../cloud/`, `tv/.../data/CloudSync.kt`, `supabase/migrations/`):
+  plain HTTPS to Supabase, with no SDK and no Google Play services, so it also works on TVs without
+  Play. The TV checks for a newer version once a minute while its app or screensaver is showing, and
+  uploads edits made on the TV. Conflicts are resolved with version numbers: the host's save wins.
 - **Screensaver**: `GuestDreamService`. Many recent Google TV devices no longer let users pick
   third-party screensavers in Settings. There, a host can set it once with:
 

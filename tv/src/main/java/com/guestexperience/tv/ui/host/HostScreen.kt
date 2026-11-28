@@ -74,6 +74,7 @@ enum class HostSection(val title: String) {
     PLACES("Nearby places"),
     CONTACT("Host contact"),
     DISPLAY("Background & clock"),
+    CLOUD("Cloud"),
     PAIR("Pair a phone"),
     PIN("Change PIN"),
     UPDATE("App update"),
@@ -126,11 +127,12 @@ fun HostScreen(viewModel: HostViewModel, onExit: () -> Unit) {
                     HostSection.PLACES -> PlacesSection(d, viewModel)
                     HostSection.CONTACT -> ContactSection(d, viewModel)
                     HostSection.DISPLAY -> DisplaySection(d, viewModel)
+                    HostSection.CLOUD -> CloudPanel(viewModel)
                     HostSection.PAIR -> PairingPanel(viewModel)
                     HostSection.PIN -> ChangePinSection(viewModel)
                     HostSection.UPDATE -> updates?.let { UpdateSection(it) }
                 }
-                if (section != HostSection.PAIR && section != HostSection.PIN && section != HostSection.UPDATE) {
+                if (section !in setOf(HostSection.CLOUD, HostSection.PAIR, HostSection.PIN, HostSection.UPDATE)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                         GtvButton("Save", { viewModel.save() }, primary = true)
                         if (section == HostSection.STAY) GtvButton("Clear for next guest", viewModel::clearForNextGuest)

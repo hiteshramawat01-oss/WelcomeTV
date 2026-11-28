@@ -1,6 +1,11 @@
 package com.guestexperience.tv.di
 
 import com.guestexperience.shared.update.AppUpdates
+import com.guestexperience.shared.cloud.CloudConfig
+import com.guestexperience.shared.cloud.SupabaseApi
+import com.guestexperience.shared.cloud.TvCloudClient
+import com.guestexperience.tv.BuildConfig
+import com.guestexperience.tv.data.CloudSync
 
 import android.content.Context
 import android.os.Build
@@ -51,6 +56,14 @@ class AppContainer(context: Context) {
 
     /** In-app updates from GitHub Releases; null in Google Play builds. */
     val updates: AppUpdates? = com.guestexperience.tv.createAppUpdates(app)
+
+    /** Cloud sync through Supabase; idle until the host turns it on in Host Mode › Cloud. */
+    val cloudSync = CloudSync(
+        repository = repository,
+        client = TvCloudClient(SupabaseApi(CloudConfig.of(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY))),
+        appVersion = BuildConfig.VERSION_NAME,
+        scope = appScope,
+    )
 
     val syncController = SyncController(
         context = app,

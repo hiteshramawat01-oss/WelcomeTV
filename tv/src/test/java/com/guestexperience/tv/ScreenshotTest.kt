@@ -98,7 +98,17 @@ class ScreenshotTest {
 
     @Test fun hostEditor() {
         val context = RuntimeEnvironment.getApplication()
-        val vm = HostViewModel(repository(), ImageStore(context), PairingCodeManager(), {})
+        val repo = repository()
+        // Cloud not configured in tests: the client never touches the network.
+        val cloud = com.guestexperience.tv.data.CloudSync(
+            repo,
+            com.guestexperience.shared.cloud.TvCloudClient(
+                com.guestexperience.shared.cloud.SupabaseApi(com.guestexperience.shared.cloud.CloudConfig.of("", "")),
+            ),
+            "test",
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined),
+        )
+        val vm = HostViewModel(repo, ImageStore(context), PairingCodeManager(), cloud, {})
         shoot("05-host-editor") { HostScreen(vm, {}) }
     }
 }

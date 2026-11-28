@@ -1,5 +1,9 @@
 # Play Console Data safety: draft answers
 
+> **Cloud mode changes these answers.** When a build has the Supabase settings (see
+> SUPABASE_SETUP.md), the Host app sends data to a server, so Option A below no longer applies. Use
+> the **cloud** table at the end for both apps.
+
 Draft for both listings. **Read Google's current Data safety guidance before submitting**: the
 answer depends on how Google classifies data sent between a user's own devices over a local network.
 
@@ -49,3 +53,22 @@ Plus: encrypted in transit **Yes**; users can request deletion **Yes**; and in t
 state "sent only to your own TV on your local network; never to us".
 
 Whichever option you pick, keep the privacy policy (`PRIVACY_POLICY.md`) consistent with it.
+
+## With cloud mode (builds that include the Supabase settings)
+
+**Guest Experience Host**
+
+| Data type | Collected | Shared | Optional? | Purpose | Ephemeral? |
+|---|---|---|---|---|---|
+| Personal info › Email address (sign-in) | Yes | No | Optional (cloud mode only) | App functionality, Account management | No |
+| Personal info › Name (guest first name, host name) | Yes | No | Optional | App functionality | No |
+| Personal info › Phone number (host contact) | Yes | No | Optional | App functionality | No |
+| Personal info › Other info (Wi-Fi network name and password, house notes) | Yes | No | Optional | App functionality | No |
+
+**Guest Experience TV**: the same content types (it uploads edits made on the TV), with no email.
+List them as collected, optional, for app functionality.
+
+For both apps: encrypted in transit **Yes**. Users can request deletion **Yes**: in the app
+(**Delete my account**). Play also requires a **web link** for account deletion. A simple page that
+says "email us from your account address and we delete it within 7 days" is enough to start.
+

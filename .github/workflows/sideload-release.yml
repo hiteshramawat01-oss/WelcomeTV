@@ -61,6 +61,9 @@ jobs:
           GE_SIDELOAD_STORE_PASSWORD: ${{ secrets.GE_SIDELOAD_STORE_PASSWORD }}
           GE_SIDELOAD_KEY_ALIAS: ${{ secrets.GE_SIDELOAD_KEY_ALIAS }}
           GE_SIDELOAD_KEY_PASSWORD: ${{ secrets.GE_SIDELOAD_KEY_PASSWORD }}
+          # Cloud sync (see SUPABASE_SETUP.md). Repository variables, not secrets: the publishable key ships in the app.
+          GE_SUPABASE_URL: ${{ vars.GE_SUPABASE_URL }}
+          GE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.GE_SUPABASE_PUBLISHABLE_KEY }}
         run: >
           ./gradlew lint test :host:assembleSideloadRelease :tv:assembleSideloadRelease --console=plain
           -Pge.versionCode=$GE_VERSION_CODE -Pge.versionName=$GE_VERSION_NAME

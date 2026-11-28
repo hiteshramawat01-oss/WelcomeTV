@@ -38,11 +38,13 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         container.syncController.start()
+        container.cloudSync.acquire()
         container.updates?.checkIfDue()
     }
 
     override fun onStop() {
         container.syncController.stop()
+        container.cloudSync.release()
         super.onStop()
     }
 }
@@ -71,7 +73,7 @@ private fun AppRoot(onExitApp: () -> Unit) {
                 }
                 Screen.Host -> {
                     val vm: HostViewModel = viewModel(key = "host-${System.identityHashCode(s)}") {
-                        HostViewModel(container.repository, container.imageStore, container.pairingCodes, app::photoChanged)
+                        HostViewModel(container.repository, container.imageStore, container.pairingCodes, container.cloudSync, app::photoChanged)
                     }
                     HostScreen(vm, onExit = app::backToGuest)
                 }

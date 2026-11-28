@@ -77,17 +77,24 @@ private enum class Tab(val label: String, val icon: Int) {
 }
 
 @Composable
-fun HostRoot(vm: HostViewModel) {
-    val s by vm.state.collectAsStateWithLifecycle()
-    when {
-        !s.loaded -> Box(Modifier.fillMaxSize().background(HostColors.Ink))
-        s.showPairing || s.pairedTv == null -> PairScreen(s, vm)
-        else -> MainScreen(s, vm)
+fun HostRoot(vm: HostViewModel, cloud: CloudViewModel) {
+    val c by cloud.state.collectAsStateWithLifecycle()
+    if (c.configured && !c.useLocal) {
+        CloudRoot(c, cloud, vm.updates)
+    } else {
+        // Same-Wi-Fi mode. When this build can use the cloud, offer the way back.
+        val onUseCloud: (() -> Unit)? = if (c.configured) ({ cloud.useLocal(false) }) else null
+        val s by vm.state.collectAsStateWithLifecycle()
+        when {
+            !s.loaded -> Box(Modifier.fillMaxSize().background(HostColors.Ink))
+            s.showPairing || s.pairedTv == null -> PairScreen(s, vm, onUseCloud)
+            else -> MainScreen(s, vm, onUseCloud)
+        }
     }
 }
 
 @Composable
-private fun Header(overline: String, title: String) {
+internal fun Header(overline: String, title: String) {
     Column(Modifier.padding(top = 16.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(overline.uppercase(), style = Overline)
         Text(title, style = MaterialTheme.typography.headlineMedium)
@@ -102,7 +109,7 @@ private fun Message(s: HostUiState) {
 }
 
 @Composable
-private fun PairScreen(s: HostUiState, vm: HostViewModel) {
+private fun PairScreen(s: HostUiState, vm: HostViewModel, onUseCloud: (() -> Unit)?) {
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var code by rememberSaveable { mutableStateOf("") }
     val selected: FoundTv? = s.found.firstOrNull { it.tvId == selectedId } ?: s.found.singleOrNull()
@@ -184,11 +191,12 @@ private fun PairScreen(s: HostUiState, vm: HostViewModel) {
             modifier = Modifier.fillMaxWidth().height(52.dp),
         ) { Text(if (s.busy) "Pairing…" else "Pair") }
         if (s.pairedTv != null) OutlinedButton(onClick = { vm.showPairing(false) }, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
+        onUseCloud?.let { TextButton(onClick = it, modifier = Modifier.fillMaxWidth()) { Text("Manage TVs from anywhere instead (sign in)") } }
     }
 }
 
 @Composable
-private fun MainScreen(s: HostUiState, vm: HostViewModel) {
+private fun MainScreen(s: HostUiState, vm: HostViewModel, onUseCloud: (() -> Unit)?) {
     var tab by rememberSaveable { mutableStateOf(Tab.STAY) }
     val tabs = Tab.entries
     Scaffold(
@@ -235,11 +243,11 @@ private fun MainScreen(s: HostUiState, vm: HostViewModel) {
             })
             val d = s.draft
             when {
-                tab == Tab.TV -> TvTab(s, vm)
+                tab == Tab.TV -> TvTab(s, vm, onUseCloud)
                 d == null -> Waiting(s, vm)
-                tab == Tab.STAY -> StayTab(d, vm)
-                tab == Tab.WIFI -> WifiTab(d, vm)
-                tab == Tab.PROPERTY -> PropertyTab(d, vm, photosOnTv = !s.isSamsung)
+                tab == Tab.STAY -> StayTab(d, vm::edit)
+                tab == Tab.WIFI -> WifiTab(d, vm::edit)
+                tab == Tab.PROPERTY -> PropertyTab(d, vm::edit, photosOnTv = !s.isSamsung)
             }
             if (tab != Tab.TV) Message(s)
             Spacer(Modifier.height(24.dp))
@@ -276,7 +284,7 @@ private fun Waiting(s: HostUiState, vm: HostViewModel) {
 }
 
 @Composable
-private fun Field(
+internal fun Field(
     label: String,
     value: String,
     onChange: (String) -> Unit,
@@ -316,78 +324,82 @@ private fun StepRow(label: String, value: String, onMinus: () -> Unit, onPlus: (
 }
 
 @Composable
-private fun StayTab(d: PropertyContent, vm: HostViewModel) {
-    Field("Guest name", d.guestName, { v -> vm.edit { it.copy(guestName = v) } }, Validators.NAME_MAX, "e.g. Ananya")
+internal fun StayTab(d: PropertyContent, edit: ((PropertyContent) -> PropertyContent) -> Unit) {
+    Field("Guest name", d.guestName, { v -> edit { it.copy(guestName = v) } }, Validators.NAME_MAX, "e.g. Ananya")
     val co = d.checkOut
     if (co == null) {
-        OutlinedButton(onClick = { vm.edit { it.copy(checkOut = CheckOut(LocalDate.now().plusDays(1).toString(), "11:00")) } }) {
+        OutlinedButton(onClick = { edit { it.copy(checkOut = CheckOut(LocalDate.now().plusDays(1).toString(), "11:00")) } }) {
             Text("Add check-out time")
         }
     } else {
         val date = runCatching { LocalDate.parse(co.date) }.getOrElse { LocalDate.now() }
         val time = runCatching { LocalTime.parse(co.time) }.getOrElse { LocalTime.of(11, 0) }
         StepRow("Check-out date", date.format(dayFormat),
-            { vm.edit { it.copy(checkOut = co.copy(date = date.minusDays(1).toString())) } },
-            { vm.edit { it.copy(checkOut = co.copy(date = date.plusDays(1).toString())) } })
+            { edit { it.copy(checkOut = co.copy(date = date.minusDays(1).toString())) } },
+            { edit { it.copy(checkOut = co.copy(date = date.plusDays(1).toString())) } })
         StepRow("Check-out time", time.format(timeFormat12).uppercase(),
-            { vm.edit { it.copy(checkOut = co.copy(time = time.minusMinutes(30).toString())) } },
-            { vm.edit { it.copy(checkOut = co.copy(time = time.plusMinutes(30).toString())) } })
-        TextButton(onClick = { vm.edit { it.copy(checkOut = null) } }) { Text("Don't show check-out") }
+            { edit { it.copy(checkOut = co.copy(time = time.minusMinutes(30).toString())) } },
+            { edit { it.copy(checkOut = co.copy(time = time.plusMinutes(30).toString())) } })
+        TextButton(onClick = { edit { it.copy(checkOut = null) } }) { Text("Don't show check-out") }
     }
-    Field("Welcome message (optional)", d.hostMessage, { v -> vm.edit { it.copy(hostMessage = v) } }, Validators.MESSAGE_MAX,
+    Field("Welcome message (optional)", d.hostMessage, { v -> edit { it.copy(hostMessage = v) } }, Validators.MESSAGE_MAX,
         "Chai is on the house…", singleLine = false)
 }
 
 @Composable
-private fun WifiTab(d: PropertyContent, vm: HostViewModel) {
+internal fun WifiTab(d: PropertyContent, edit: ((PropertyContent) -> PropertyContent) -> Unit, viaCloud: Boolean = false) {
     var show by rememberSaveable { mutableStateOf(false) }
-    Field("Network name", d.wifi.ssid, { v -> vm.edit { it.copy(wifi = it.wifi.copy(ssid = v)) } }, 32)
+    Field("Network name", d.wifi.ssid, { v -> edit { it.copy(wifi = it.wifi.copy(ssid = v)) } }, 32)
     if (d.wifi.security != WifiSecurity.OPEN) {
-        Field("Password", d.wifi.password, { v -> vm.edit { it.copy(wifi = it.wifi.copy(password = v)) } }, 64,
+        Field("Password", d.wifi.password, { v -> edit { it.copy(wifi = it.wifi.copy(password = v)) } }, 64,
             keyboardType = KeyboardType.Password, secret = !show)
         TextButton(onClick = { show = !show }) { Text(if (show) "Hide password" else "Show password") }
     }
     Text("Security", style = MaterialTheme.typography.labelMedium, color = HostColors.Muted)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(WifiSecurity.WPA to "WPA", WifiSecurity.WEP to "WEP", WifiSecurity.OPEN to "Open").forEach { (sec, label) ->
-            FilterChip(selected = d.wifi.security == sec, onClick = { vm.edit { it.copy(wifi = it.wifi.copy(security = sec)) } }, label = { Text(label) })
+            FilterChip(selected = d.wifi.security == sec, onClick = { edit { it.copy(wifi = it.wifi.copy(security = sec)) } }, label = { Text(label) })
         }
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         Text("Hidden network", style = MaterialTheme.typography.bodyLarge)
-        Switch(checked = d.wifi.hidden, onCheckedChange = { h -> vm.edit { it.copy(wifi = it.wifi.copy(hidden = h)) } })
+        Switch(checked = d.wifi.hidden, onCheckedChange = { h -> edit { it.copy(wifi = it.wifi.copy(hidden = h)) } })
     }
     Box(Modifier.fillMaxWidth().background(HostColors.Card, RoundedCornerShape(12.dp)).padding(14.dp)) {
-        Text("Sent straight to the TV over your Wi-Fi, encrypted, and stored encrypted on the TV. Nothing goes to the internet.",
-            style = MaterialTheme.typography.bodySmall, color = HostColors.Muted)
+        Text(
+            if (viaCloud) "Saved to your account in the cloud (only you and your TVs can read it) and stored encrypted on the TV. " +
+                "Guests see it on the TV screen anyway, so use the guest network's password, not your private one."
+            else "Sent straight to the TV over your Wi-Fi, encrypted, and stored encrypted on the TV. Nothing goes to the internet.",
+            style = MaterialTheme.typography.bodySmall, color = HostColors.Muted,
+        )
     }
 }
 
 @Composable
-private fun PropertyTab(d: PropertyContent, vm: HostViewModel, photosOnTv: Boolean) {
-    Field("Property name", d.propertyName, { v -> vm.edit { it.copy(propertyName = v) } }, Validators.PROPERTY_MAX)
-    Field("Area or city", d.location, { v -> vm.edit { it.copy(location = v) } }, Validators.PROPERTY_MAX, "Udaipur")
+internal fun PropertyTab(d: PropertyContent, edit: ((PropertyContent) -> PropertyContent) -> Unit, photosOnTv: Boolean) {
+    Field("Property name", d.propertyName, { v -> edit { it.copy(propertyName = v) } }, Validators.PROPERTY_MAX)
+    Field("Area or city", d.location, { v -> edit { it.copy(location = v) } }, Validators.PROPERTY_MAX, "Udaipur")
 
     Text("HOUSE NOTES", style = Overline, modifier = Modifier.padding(top = 8.dp))
     val notes = (d.houseNotes + List(5) { "" }).take(5)
     notes.forEachIndexed { i, n ->
-        Field("Note ${i + 1}", n, { v -> vm.edit { c -> c.copy(houseNotes = notes.toMutableList().also { it[i] = v }) } }, Validators.NOTE_MAX,
+        Field("Note ${i + 1}", n, { v -> edit { c -> c.copy(houseNotes = notes.toMutableList().also { it[i] = v }) } }, Validators.NOTE_MAX,
             if (i == 0) "Rooftop sunset is best at 5:30" else "")
     }
 
     Text("NEARBY PLACES", style = Overline, modifier = Modifier.padding(top = 8.dp))
     val places = (d.places + List(4) { Place("") }).take(4)
     places.forEachIndexed { i, p ->
-        fun set(np: Place) = vm.edit { c -> c.copy(places = places.toMutableList().also { it[i] = np }) }
+        fun set(np: Place) = edit { c -> c.copy(places = places.toMutableList().also { it[i] = np }) }
         Field("Place ${i + 1}", p.name, { set(p.copy(name = it)) }, Validators.NAME_MAX, if (i == 0) "Ambrai Ghat" else "")
         if (p.name.isNotBlank()) Field("Why go", p.description, { set(p.copy(description = it)) }, Validators.NOTE_MAX, if (i == 0) "Sunset views across the lake" else "")
     }
 
     Text("YOUR CONTACT", style = Overline, modifier = Modifier.padding(top = 8.dp))
     val c = d.hostContact ?: HostContact()
-    Field("Name", c.name, { v -> vm.edit { it.copy(hostContact = c.copy(name = v)) } }, Validators.NAME_MAX)
-    Field("Phone or WhatsApp", c.phone, { v -> vm.edit { it.copy(hostContact = c.copy(phone = v)) } }, 24, keyboardType = KeyboardType.Phone)
-    Field("Note", c.note, { v -> vm.edit { it.copy(hostContact = c.copy(note = v)) } }, Validators.NOTE_MAX, "Call any time before 10 pm")
+    Field("Name", c.name, { v -> edit { it.copy(hostContact = c.copy(name = v)) } }, Validators.NAME_MAX)
+    Field("Phone or WhatsApp", c.phone, { v -> edit { it.copy(hostContact = c.copy(phone = v)) } }, 24, keyboardType = KeyboardType.Phone)
+    Field("Note", c.note, { v -> edit { it.copy(hostContact = c.copy(note = v)) } }, Validators.NOTE_MAX, "Call any time before 10 pm")
 
     Text("ON THE TV", style = Overline, modifier = Modifier.padding(top = 8.dp))
     Text("Background", style = MaterialTheme.typography.labelMedium, color = HostColors.Muted)
@@ -395,7 +407,7 @@ private fun PropertyTab(d: PropertyContent, vm: HostViewModel, photosOnTv: Boole
         listOf(BuiltInScene.UDAIPUR_DUSK to "Dusk", BuiltInScene.UDAIPUR_NIGHT to "Night", BuiltInScene.PLAIN to "Plain").forEach { (scene, label) ->
             FilterChip(
                 selected = !d.background.useCustomPhoto && BuiltInScene.fromId(d.background.scene) == scene,
-                onClick = { vm.edit { it.copy(background = it.background.copy(scene = scene.id, useCustomPhoto = false)) } },
+                onClick = { edit { it.copy(background = it.background.copy(scene = scene.id, useCustomPhoto = false)) } },
                 label = { Text(label) },
             )
         }
@@ -409,13 +421,13 @@ private fun PropertyTab(d: PropertyContent, vm: HostViewModel, photosOnTv: Boole
     )
     Text("Clock", style = MaterialTheme.typography.labelMedium, color = HostColors.Muted)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(selected = d.timeFormat == TimeFormat.H12, onClick = { vm.edit { it.copy(timeFormat = TimeFormat.H12) } }, label = { Text("12-hour") })
-        FilterChip(selected = d.timeFormat == TimeFormat.H24, onClick = { vm.edit { it.copy(timeFormat = TimeFormat.H24) } }, label = { Text("24-hour") })
+        FilterChip(selected = d.timeFormat == TimeFormat.H12, onClick = { edit { it.copy(timeFormat = TimeFormat.H12) } }, label = { Text("12-hour") })
+        FilterChip(selected = d.timeFormat == TimeFormat.H24, onClick = { edit { it.copy(timeFormat = TimeFormat.H24) } }, label = { Text("24-hour") })
     }
 }
 
 @Composable
-private fun TvTab(s: HostUiState, vm: HostViewModel) {
+private fun TvTab(s: HostUiState, vm: HostViewModel, onUseCloud: (() -> Unit)?) {
     val tv = s.pairedTv ?: return
     Box(Modifier.fillMaxWidth().background(HostColors.Card, RoundedCornerShape(12.dp)).padding(16.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -431,6 +443,7 @@ private fun TvTab(s: HostUiState, vm: HostViewModel) {
     AppVersionRow(vm.updates)
     OutlinedButton(onClick = { vm.showPairing(true) }, modifier = Modifier.fillMaxWidth()) { Text("Pair with a different TV") }
     TextButton(onClick = vm::forget, modifier = Modifier.fillMaxWidth()) { Text("Forget this TV", color = HostColors.Warn) }
+    onUseCloud?.let { OutlinedButton(onClick = it, modifier = Modifier.fillMaxWidth()) { Text("Manage TVs from anywhere (sign in)") } }
     Text(
         "This phone and the TV talk only over your Wi-Fi. To stop this phone controlling the TV, also remove it on the TV under " +
             (if (s.isSamsung) "⚙ › Pair a phone › Remove all phones." else "Host Mode › Pair a phone."),
@@ -441,7 +454,7 @@ private fun TvTab(s: HostUiState, vm: HostViewModel) {
 
 /** Shown at the top of the main screen while there is something to do about an update. */
 @Composable
-private fun UpdateBanner(updates: AppUpdates?) {
+internal fun UpdateBanner(updates: AppUpdates?) {
     updates ?: return
     val state by updates.state.collectAsStateWithLifecycle()
     val text = when (val st = state) {
@@ -472,7 +485,7 @@ private fun UpdateBanner(updates: AppUpdates?) {
 }
 
 @Composable
-private fun AppVersionRow(updates: AppUpdates?) {
+internal fun AppVersionRow(updates: AppUpdates?) {
     updates ?: return
     val state by updates.state.collectAsStateWithLifecycle()
     val status = when (val st = state) {

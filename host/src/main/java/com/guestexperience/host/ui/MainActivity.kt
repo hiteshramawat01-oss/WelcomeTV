@@ -13,12 +13,15 @@ class MainActivity : ComponentActivity() {
     private val vm: HostViewModel by viewModels {
         viewModelFactory { initializer { HostViewModel(hostContainer) } }
     }
+    private val cloudVm: CloudViewModel by viewModels {
+        viewModelFactory { initializer { CloudViewModel(hostContainer) } }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent {
-            HostTheme { HostRoot(vm) }
+            HostTheme { HostRoot(vm, cloudVm) }
         }
     }
 
@@ -26,6 +29,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         vm.onForeground()
+        cloudVm.onForeground()
     }
 
     override fun onStop() {

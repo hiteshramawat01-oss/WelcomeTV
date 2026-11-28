@@ -10,7 +10,7 @@
         android:name="android.hardware.touchscreen"
         android:required="false" />
 
-    <!-- Local network only: receives updates from the paired Host phone app on the same Wi-Fi. -->
+    <!-- Receives updates from the Host phone app: on the same Wi-Fi, or through the cloud when the host turns it on. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 

@@ -1,14 +1,18 @@
 # Privacy Policy: Guest Experience TV and Guest Experience Host
 
-_Last updated: 26 November 2026_
+_Last updated: 29 November 2026_
 
 This policy covers two apps: **Guest Experience TV** (on the TV) and **Guest Experience Host** (on
 the host's phone). Both are made by [YOUR NAME OR COMPANY] ("we").
 
 ## Summary
 
-We do not collect, receive, sell or share any personal data. The apps have no accounts, no ads, no
-analytics and no tracking. Everything you enter stays on your own devices.
+The apps have no ads, no analytics and no tracking. We never sell or share personal data.
+
+- In **same-Wi-Fi mode** there is no account. Everything you enter stays on your own devices.
+- In the optional **cloud mode** the host signs in with their email address. The welcome-screen
+  content for the host's TVs is then stored in our database (hosted by Supabase), so the host can
+  change it from anywhere. See *Cloud mode* below.
 
 ## What the apps store, and where
 
@@ -33,6 +37,20 @@ Copies installed from our GitHub releases (not from Google Play) also check gith
 version of the app and, if you choose to update, download it from there. That request contains no
 information about you, your property or your guests; GitHub sees only a normal web request.
 
+## Cloud mode (optional)
+
+Cloud mode is used only if the host signs in to the Host app and connects a TV under Host Mode › Cloud.
+
+- **What is stored:** the host's email address (to sign in), and for each connected TV its name, the
+  welcome-screen content (the same fields as above, including the guest Wi-Fi password), when the TV
+  last checked in, and its app version. Background photos never leave the TV.
+- **Where:** a database run by Supabase (supabase.com), which acts as our processor. Data is
+  encrypted in transit (HTTPS). Only the signed-in host and the host's own TVs can read a TV's content.
+- **Why:** only to show the host's content on the host's TVs. It is not used for anything else and is
+  not shared with anyone.
+- **Deleting it:** removing a TV in the Host app deletes its cloud copy. **TVs › Delete my account**
+  in the Host app deletes the account and all its cloud data straight away.
+
 ## Guests
 
 Guests only view the screen. The apps do not collect any information from guests. Scanning the Wi-Fi
@@ -43,6 +61,7 @@ QR code is handled entirely by the guest's own phone.
 - **Clear for next guest** (Host Mode or the Host app) removes the guest's name, message and check-out.
 - Uninstalling the app, or **Settings › Apps › Guest Experience TV › Clear storage**, deletes everything
   on that device, including the encryption key.
+- In cloud mode: **Remove** a TV, or **Delete my account**, in the Host app (see *Cloud mode*).
 
 ## Children
 
